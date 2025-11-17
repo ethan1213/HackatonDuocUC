@@ -1,5 +1,4 @@
-from http.client import HTTPException
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from src.gpt_client import ask_openai
 import asyncio
@@ -16,11 +15,22 @@ async def coach(request: CoachRequest) -> dict:
     """
     try:
         # Ejecuta ask_openai en un hilo separado (no bloquea el event loop)
-        plan = await asyncio.to_thread(
+        response = await asyncio.to_thread(
             ask_openai, f"Genera un plan de coaching para: {request.prompt}"
         )
 
-        return {"plan": plan}
+        # ask_openai retorna un diccionario con 'message' y 'tokens'
+        # O retorna un string de error
+        if isinstance(response, dict):
+            return {
+                "plan": response["message"],
+                "tokens": response["tokens"]
+            }
+        else:
+            # Si hay un error, lanza una excepción HTTP
+            raise HTTPException(status_code=500, detail=response)
 
+    except HTTPException:
+        raise  # Re-lanza las excepciones HTTP
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al generar plan: {str(e)}")
